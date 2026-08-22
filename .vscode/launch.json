@@ -1,0 +1,32 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "FitnessTrackApp (Chrome - E Drive Data)",
+      "request": "launch",
+      "type": "dart",
+      "deviceId": "chrome",
+      "args": [
+        "--web-browser-flag=--user-data-dir=E:\\flutter_chrome_data"
+      ]
+    },
+    {
+      "name": "FitnessTrackApp (Chrome - Incognito / No Cache)",
+      "request": "launch",
+      "type": "dart",
+      "deviceId": "chrome",
+      "args": [
+        "--web-browser-flag=--incognito"
+      ]
+    },
+    {
+      "name": "FitnessTrackApp (Web Server)",
+      "request": "launch",
+      "type": "dart",
+      "deviceId": "web-server",
+      "args": [
+        "--web-port=8080"
+      ]
+    }
+  ]
+}

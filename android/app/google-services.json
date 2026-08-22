@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "634393408186",
+    "project_id": "fitnesstrackapp-d83f7",
+    "storage_bucket": "fitnesstrackapp-d83f7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:634393408186:android:d0da5987862b40c2810883",
+        "android_client_info": {
+          "package_name": "com.example.fitnesstrack"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "634393408186-81b0ab20v6tqha6mhkhv1lga0ub0v32i.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlhmxv3QqJjIn_ecsGf99pqRbNzrbPdsc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "634393408186-81b0ab20v6tqha6mhkhv1lga0ub0v32i.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
