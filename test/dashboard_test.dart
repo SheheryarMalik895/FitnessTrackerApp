@@ -48,7 +48,10 @@ class FakeFitnessRepository extends FitnessRepository {
   }
 
   @override
-  Future<void> saveDailyGoal(DailyGoalModel goal) async => savedGoal = goal;
+  Future<void> saveDailyGoal(DailyGoalModel goal) async {
+    if (failWrites) throw Exception('offline');
+    savedGoal = goal;
+  }
 
   @override
   Future<void> addNotification(NotificationModel notification) async =>
@@ -168,6 +171,40 @@ void main() {
     expect(viewModel.recentActivities, isEmpty);
     expect(viewModel.dailyGoal.value.currentSteps, 0);
     expect(find.text('Workout not saved'), findsOneWidget);
+    // Neither a success message nor a goal notification for a lost workout.
+    expect(repository.savedNotifications, isEmpty);
+    for (var i = 0; i < 10; i++) {
+      expect(find.text('Workout Logged! 🎉'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await closeSnackbars(tester);
+  });
+
+  testWidgets('a saved workout is confirmed and completes the goal', (tester) async {
+    final repository = FakeFitnessRepository();
+    final viewModel = await openDashboard(tester, repository);
+
+    await viewModel.addNewActivity(run(steps: 12000));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Workout Logged! 🎉'), findsOneWidget);
+    expect(repository.savedNotifications.map((n) => n.type),
+        contains(NotificationType.goalSteps));
+    await closeSnackbars(tester);
+  });
+
+  testWidgets('a goal that cannot be saved is taken back', (tester) async {
+    final repository = FakeFitnessRepository();
+    final viewModel = await openDashboard(tester, repository);
+    final before = viewModel.dailyGoal.value;
+
+    repository.failWrites = true;
+    final saved = await viewModel.updateGoal(before.copyWith(targetSteps: 4321));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(saved, isFalse);
+    expect(viewModel.dailyGoal.value.targetSteps, before.targetSteps);
+    expect(find.text('Goal not saved'), findsOneWidget);
     await closeSnackbars(tester);
   });
 

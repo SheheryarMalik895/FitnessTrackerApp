@@ -224,18 +224,6 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
     // second tap on the button would log the workout twice.
     Navigator.of(context).pop();
     widget.onAdd(activity);
-
-    Get.snackbar(
-      'Workout Logged! 🎉',
-      '$cleanTitle ($calories kcal) has been added to your history.',
-      snackPosition: SnackPosition.TOP,
-      backgroundColor: const Color(0xFF00A896),
-      colorText: Colors.white,
-      margin: const EdgeInsets.all(16),
-      borderRadius: 14,
-      icon: const Icon(Icons.check_circle_rounded, color: Colors.white),
-      duration: const Duration(seconds: 3),
-    );
   }
 
   @override

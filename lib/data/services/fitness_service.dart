@@ -252,31 +252,29 @@ class FitnessService {
 
   // Save app rating to Firestore
   Future<void> saveRating(int rating, {String? feedback}) async {
-    if (isFirestoreAvailable) {
-      try {
-        await _firestore!
-            .collection('users')
-            .doc(_currentUserId)
-            .set({
-          'rating': rating,
-          'ratingFeedback': feedback,
-          'ratedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+    if (!isFirestoreAvailable) return;
 
-        await _firestore!
-            .collection('app_ratings')
-            .doc(_currentUserId)
-            .set({
-          'userId': _currentUserId,
-          'rating': rating,
-          'feedback': feedback,
-          'timestamp': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-        debugPrint('App rating ($rating stars) saved to Firestore');
-      } catch (e) {
-        debugPrint('Error saving rating to Firestore: $e');
-      }
-    }
+    final batch = _firestore!.batch();
+    batch.set(
+      _firestore!.collection('users').doc(_currentUserId),
+      {
+        'rating': rating,
+        'ratingFeedback': feedback,
+        'ratedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+    batch.set(
+      _firestore!.collection('app_ratings').doc(_currentUserId),
+      {
+        'userId': _currentUserId,
+        'rating': rating,
+        'feedback': feedback,
+        'timestamp': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+    await batch.commit();
   }
 
   // Get user's saved rating from Firestore

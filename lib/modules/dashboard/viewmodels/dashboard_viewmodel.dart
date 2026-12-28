@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -21,6 +22,12 @@ class DashboardViewModel extends GetxController {
 
   /// Hour of the day from which reminders and the weekly digest are shown.
   static const int _eveningHour = 18;
+
+  /// How long to wait for the server's answer to a write.
+  static const Duration _writeTimeout = Duration(seconds: 3);
+
+  /// Writes the server has not answered yet. Goal notifications wait for them.
+  int _pendingWrites = 0;
 
   final RxInt currentTabIndex = 0.obs;
   final RxBool isLoading = false.obs;
@@ -177,9 +184,15 @@ class DashboardViewModel extends GetxController {
     });
   }
 
-  Future<void> submitRating(int rating, {String? feedback}) async {
+  /// Returns false when the rating could not be saved.
+  Future<bool> submitRating(int rating, {String? feedback}) {
+    final previousRating = userRating.value;
     userRating.value = rating;
-    await _fitnessRepository.saveRating(rating, feedback: feedback);
+    return _write(
+      _fitnessRepository.saveRating(rating, feedback: feedback),
+      errorTitle: 'Rating not saved',
+      undo: () => userRating.value = previousRating,
+    );
   }
 
   /// Returns false when the new name could not be saved.
@@ -265,20 +278,26 @@ class DashboardViewModel extends GetxController {
   }
 
   Future<void> addNewActivity(ActivityModel activity) async {
-    // Update the screen first: offline, Firestore only confirms the write once
-    // the device is connected again.
+    // Update the screen first and take the workout back if it is refused.
     recentActivities.insert(0, activity);
     _recomputeStats();
-    _checkNotifications(showPopup: true);
 
-    try {
-      await _fitnessRepository.addActivity(activity);
-    } catch (e) {
-      debugPrint('Error saving activity: $e');
-      recentActivities.removeWhere((a) => a.id == activity.id);
-      _recomputeStats();
-      _showError('Workout not saved', 'Please check your connection and try again.');
+    final saved = await _write(
+      _fitnessRepository.addActivity(activity),
+      errorTitle: 'Workout not saved',
+      undo: () {
+        recentActivities.removeWhere((a) => a.id == activity.id);
+        _recomputeStats();
+      },
+    );
+    if (isClosed) return;
+    if (saved) {
+      _showSuccess(
+        'Workout Logged! 🎉',
+        '${activity.title} (${activity.caloriesBurned} kcal) has been added to your history.',
+      );
     }
+    _checkNotifications(showPopup: saved);
   }
 
   Future<void> deleteActivity(ActivityModel activity) async {
@@ -287,32 +306,60 @@ class DashboardViewModel extends GetxController {
     recentActivities.removeAt(index);
     _recomputeStats();
 
-    try {
-      await _fitnessRepository.deleteActivity(activity.id);
-    } catch (e) {
-      debugPrint('Error deleting activity: $e');
-      if (!recentActivities.any((a) => a.id == activity.id)) {
+    await _write(
+      _fitnessRepository.deleteActivity(activity.id),
+      errorTitle: 'Workout not deleted',
+      undo: () {
+        if (recentActivities.any((a) => a.id == activity.id)) return;
         recentActivities.insert(index.clamp(0, recentActivities.length), activity);
         _recomputeStats();
-      }
-      _showError('Workout not deleted', 'Please check your connection and try again.');
-    }
+      },
+    );
   }
 
-  Future<void> updateGoal(DailyGoalModel updatedGoal) async {
+  /// Returns false when the new goal could not be saved.
+  Future<bool> updateGoal(DailyGoalModel updatedGoal) async {
+    final previousGoal = dailyGoal.value;
     _recomputeStats(targets: updatedGoal);
-    _checkNotifications(showPopup: true);
 
-    try {
-      await _fitnessRepository.saveDailyGoal(dailyGoal.value);
-    } catch (e) {
-      debugPrint('Error saving daily goal: $e');
-      _showError('Goal not saved', 'Please check your connection and try again.');
-    }
+    final saved = await _write(
+      _fitnessRepository.saveDailyGoal(dailyGoal.value),
+      errorTitle: 'Goal not saved',
+      undo: () => _recomputeStats(targets: previousGoal),
+    );
+    if (!isClosed) _checkNotifications(showPopup: saved);
+    return saved;
+  }
+
+  /// Waits for the server. If it refuses the write, runs [undo], shows an
+  /// error and returns false. Offline there is no answer: Firestore keeps the
+  /// write and sends it later, so that counts as saved.
+  Future<bool> _write(
+    Future<void> operation, {
+    required String errorTitle,
+    required VoidCallback undo,
+  }) async {
+    _pendingWrites++;
+    final result = operation.then((_) => true, onError: (Object e) {
+      debugPrint('$errorTitle: $e');
+      if (isClosed) return false;
+      undo();
+      _showError(
+        errorTitle,
+        e is FirebaseException && e.code == 'permission-denied'
+            ? 'The server refused the change. Please try again later.'
+            : 'Please check your connection and try again.',
+      );
+      return false;
+    });
+    final saved = await result.timeout(_writeTimeout, onTimeout: () => true);
+    _pendingWrites--;
+    return saved;
   }
 
   void _checkNotifications({bool showPopup = false}) {
     if (!_activitiesReady || !_notificationsReady || !_preferencesReady) return;
+    if (_pendingWrites > 0) return;
 
     final now = DateTime.now();
     final today = DateFormat('yyyy-MM-dd').format(now);
@@ -422,6 +469,20 @@ class DashboardViewModel extends GetxController {
         ],
       );
     });
+  }
+
+  void _showSuccess(String title, String message) {
+    Get.snackbar(
+      title,
+      message,
+      snackPosition: SnackPosition.TOP,
+      backgroundColor: const Color(0xFF00A896),
+      colorText: Colors.white,
+      margin: const EdgeInsets.all(16),
+      borderRadius: 14,
+      icon: const Icon(Icons.check_circle_rounded, color: Colors.white),
+      duration: const Duration(seconds: 3),
+    );
   }
 
   void _showError(String title, String message) {

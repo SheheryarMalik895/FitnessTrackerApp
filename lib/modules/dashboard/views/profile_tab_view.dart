@@ -197,7 +197,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
     String title,
     String currentValue,
     String unit,
-    Function(int) onSave,
+    Future<bool> Function(int) onSave,
   ) {
     final controller = TextEditingController(text: currentValue);
     final isDark = _viewModel.isDarkMode.value;
@@ -277,11 +277,11 @@ class _ProfileTabViewState extends State<ProfileTabView> {
             ),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               final val = int.tryParse(controller.text.trim());
               if (val != null && val > 0) {
-                onSave(val);
                 Navigator.pop(ctx);
+                if (!await onSave(val)) return;
                 Get.snackbar(
                   'Goal Updated! 🎯',
                   '$title set to $val $unit',
@@ -585,8 +585,18 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                         _showContactSupportModal(context);
                       },
                       icon: const Icon(Icons.support_agent_rounded, size: 18),
-                      label: const Text('Send a Ticket'),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Send a Ticket',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
                       style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         backgroundColor: const Color(0xFF00A896),
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
@@ -606,15 +616,19 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                         _launchEmailApp();
                       },
                       icon: const Icon(Icons.email_outlined, size: 18, color: Color(0xFF00A896)),
-                      label: Text(
-                        'Write an Email',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Write an Email',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                       style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         side: const BorderSide(color: Color(0xFF00A896), width: 1.5),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -1128,12 +1142,10 @@ class _ProfileTabViewState extends State<ProfileTabView> {
               ),
             ),
             ElevatedButton(
-              onPressed: rating == 0 ? null : () {
-                _viewModel.submitRating(
-                  rating,
-                  feedback: feedbackController.text.trim(),
-                );
+              onPressed: rating == 0 ? null : () async {
+                final feedback = feedbackController.text.trim();
                 Navigator.pop(ctx);
+                if (!await _viewModel.submitRating(rating, feedback: feedback)) return;
                 Get.snackbar(
                   'Thank you! ⭐',
                   'You rated FitTrack $rating out of 5 stars.',
@@ -1508,9 +1520,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                       'Daily Steps Goal',
                       '${goal.targetSteps}',
                       'steps',
-                      (val) {
-                        _viewModel.updateGoal(goal.copyWith(targetSteps: val));
-                      },
+                      (val) => _viewModel.updateGoal(goal.copyWith(targetSteps: val)),
                     ),
                   ),
                   _MenuDivider(isDark: isDark),
@@ -1526,9 +1536,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                       'Daily Calorie Goal',
                       '${goal.targetCalories}',
                       'kcal',
-                      (val) {
-                        _viewModel.updateGoal(goal.copyWith(targetCalories: val));
-                      },
+                      (val) => _viewModel.updateGoal(goal.copyWith(targetCalories: val)),
                     ),
                   ),
                   _MenuDivider(isDark: isDark),
@@ -1544,9 +1552,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                       'Weekly Workouts Target',
                       '${goal.targetWorkouts}',
                       'sessions',
-                      (val) {
-                        _viewModel.updateGoal(goal.copyWith(targetWorkouts: val));
-                      },
+                      (val) => _viewModel.updateGoal(goal.copyWith(targetWorkouts: val)),
                     ),
                   ),
                   _MenuDivider(isDark: isDark),
@@ -1562,10 +1568,8 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                       'Active Minutes/Day',
                       '${goal.targetDurationMinutes}',
                       'min',
-                      (val) {
-                        _viewModel.updateGoal(
-                            goal.copyWith(targetDurationMinutes: val));
-                      },
+                      (val) => _viewModel.updateGoal(
+                          goal.copyWith(targetDurationMinutes: val)),
                     ),
                   ),
                 ],
@@ -1689,9 +1693,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                       'Daily Steps Target',
                       '${goal.targetSteps}',
                       'steps',
-                      (val) {
-                        _viewModel.updateGoal(goal.copyWith(targetSteps: val));
-                      },
+                      (val) => _viewModel.updateGoal(goal.copyWith(targetSteps: val)),
                     ),
                   ),
                   _MenuDivider(isDark: isDark),
