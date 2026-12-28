@@ -1,3 +1,5 @@
+import 'activity_model.dart';
+
 class DailyGoalModel {
   final int currentSteps;
   final int targetSteps;
@@ -63,6 +65,94 @@ class DailyGoalModel {
     },
     this.date,
   });
+
+  static const List<String> weekDays = [
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ];
+
+  static const List<String> monthWeeks = ['W1', 'W2', 'W3', 'W4'];
+
+  /// Builds today's, this week's and this month's totals from the logged
+  /// [activities]. Only the target values are taken from [targets], so progress
+  /// saved on an earlier day can never leak into today.
+  factory DailyGoalModel.fromActivities(
+    Iterable<ActivityModel> activities, {
+    required DailyGoalModel targets,
+    DateTime? now,
+  }) {
+    final today = now ?? DateTime.now();
+    final monday = DateTime(today.year, today.month, today.day - (today.weekday - 1));
+    final nextMonday = DateTime(monday.year, monday.month, monday.day + 7);
+
+    var steps = 0;
+    var calories = 0;
+    var minutes = 0;
+    var workouts = 0;
+
+    final weeklySteps = {for (final d in weekDays) d: 0};
+    final weeklyCalories = {for (final d in weekDays) d: 0};
+    final weeklyDuration = {for (final d in weekDays) d: 0};
+    final monthlySteps = {for (final w in monthWeeks) w: 0};
+    final monthlyCalories = {for (final w in monthWeeks) w: 0};
+    final monthlyDuration = {for (final w in monthWeeks) w: 0};
+
+    void add(Map<String, int> totals, String key, int amount) {
+      totals[key] = totals[key]! + amount;
+    }
+
+    for (final activity in activities) {
+      final date = activity.timestamp.toLocal();
+      final activitySteps = activity.steps ?? 0;
+      final inThisMonth = date.year == today.year && date.month == today.month;
+
+      if (inThisMonth && date.day == today.day) {
+        steps += activitySteps;
+        calories += activity.caloriesBurned;
+        minutes += activity.durationMinutes;
+        workouts++;
+      }
+
+      if (!date.isBefore(monday) && date.isBefore(nextMonday)) {
+        final day = weekDays[date.weekday - 1];
+        add(weeklySteps, day, activitySteps);
+        add(weeklyCalories, day, activity.caloriesBurned);
+        add(weeklyDuration, day, activity.durationMinutes);
+      }
+
+      if (inThisMonth) {
+        // Days 22 to the end of the month all belong to W4.
+        final week = monthWeeks[((date.day - 1) ~/ 7).clamp(0, 3)];
+        add(monthlySteps, week, activitySteps);
+        add(monthlyCalories, week, activity.caloriesBurned);
+        add(monthlyDuration, week, activity.durationMinutes);
+      }
+    }
+
+    return DailyGoalModel(
+      currentSteps: steps,
+      targetSteps: targets.targetSteps,
+      caloriesBurned: calories,
+      targetCalories: targets.targetCalories,
+      activeDurationMinutes: minutes,
+      targetDurationMinutes: targets.targetDurationMinutes,
+      workoutsCount: workouts,
+      targetWorkouts: targets.targetWorkouts,
+      weeklySteps: weeklySteps,
+      weeklyCalories: weeklyCalories,
+      weeklyDuration: weeklyDuration,
+      monthlySteps: monthlySteps,
+      monthlyCalories: monthlyCalories,
+      monthlyDuration: monthlyDuration,
+      date: '${today.year}-${today.month.toString().padLeft(2, '0')}'
+          '-${today.day.toString().padLeft(2, '0')}',
+    );
+  }
 
   double get completionPercentage {
     if (targetSteps == 0) return 0.0;

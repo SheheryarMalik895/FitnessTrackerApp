@@ -2,7 +2,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'core/constants/app_colors.dart';
 import 'core/routes/app_pages.dart';
 import 'core/theme/app_theme.dart';
 
@@ -18,16 +17,6 @@ void main() async {
   } catch (e) {
     debugPrint("Firebase initialization info/fallback: $e");
   }
-
-  // Set immersive dark status bar to match splash & app theme
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: AppColors.background,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
 
   runApp(const FitTrackApp());
 }
@@ -46,6 +35,10 @@ class FitTrackApp extends StatelessWidget {
       initialRoute: AppPages.initial,
       getPages: AppPages.routes,
       defaultTransition: Transition.cupertino,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: AppTheme.systemOverlay(Theme.of(context).brightness),
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

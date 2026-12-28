@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import '../../core/services/app_preferences.dart';
 import '../models/user_model.dart';
 
 class AuthService {
@@ -19,6 +21,28 @@ class AuthService {
   bool get isFirebaseAvailable => _auth != null;
 
   User? get currentFirebaseUser => _auth?.currentUser;
+
+  /// The demo session accepts any credentials, so it must never be reachable
+  /// in a release build when Firebase fails to start.
+  Future<void> _startDemoSession() async {
+    if (!kDebugMode) {
+      throw Exception(
+        'FitTrack could not connect to its server. Please restart the app and try again.',
+      );
+    }
+    await Future.delayed(const Duration(milliseconds: 600));
+  }
+
+  /// Decides whether the next sign-in survives closing the app. Browsers
+  /// support this directly; on mobile the splash screen checks the setting.
+  Future<void> setRememberMe(bool remember) async {
+    await AppPreferences.setRememberMe(remember);
+    if (kIsWeb) {
+      await _auth?.setPersistence(
+        remember ? Persistence.LOCAL : Persistence.SESSION,
+      );
+    }
+  }
 
   Future<UserModel> signInWithEmailPassword({
     required String email,
@@ -45,8 +69,7 @@ class AuthService {
         throw _handleFirebaseAuthError(e);
       }
     } else {
-      // Graceful offline / demo user session for UI flow
-      await Future.delayed(const Duration(milliseconds: 600));
+      await _startDemoSession();
       return UserModel(
         id: 'demo_user_123',
         name: email.split('@').first,
@@ -81,7 +104,7 @@ class AuthService {
         throw _handleFirebaseAuthError(e);
       }
     } else {
-      await Future.delayed(const Duration(milliseconds: 600));
+      await _startDemoSession();
       return UserModel(
         id: 'demo_user_123',
         name: name.trim(),
@@ -129,11 +152,16 @@ class AuthService {
         );
       } on FirebaseAuthException catch (e) {
         throw _handleFirebaseAuthError(e);
-      } catch (e) {
-        throw Exception(e.toString().replaceAll('Exception:', '').trim());
+      } on PlatformException catch (e) {
+        debugPrint('Google Sign-In error: $e');
+        throw Exception(
+          e.code == GoogleSignIn.kNetworkError
+              ? 'No internet connection. Please try again.'
+              : 'Google Sign-In is not available right now. Please sign in with your email.',
+        );
       }
     } else {
-      await Future.delayed(const Duration(milliseconds: 600));
+      await _startDemoSession();
       return UserModel(
         id: 'demo_google_user',
         name: 'Google User',
@@ -151,7 +179,7 @@ class AuthService {
         throw _handleFirebaseAuthError(e);
       }
     } else {
-      await Future.delayed(const Duration(milliseconds: 400));
+      await _startDemoSession();
     }
   }
 
@@ -170,8 +198,13 @@ class AuthService {
   String _handleFirebaseAuthError(FirebaseAuthException e) {
     switch (e.code) {
       case 'operation-not-allowed':
-        return 'Google Sign-in is not enabled in Firebase Console. Go to Authentication > Sign-in method to enable it.';
+        return 'This sign-in method is not available right now.';
+      case 'network-request-failed':
+        return 'No internet connection. Please try again.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait a few minutes and try again.';
       case 'popup-closed-by-user':
+      case 'cancelled-popup-request':
         return 'Google Sign-In popup was closed before completing.';
       case 'email-already-in-use':
         return 'An account already exists with this email address.';

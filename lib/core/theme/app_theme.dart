@@ -1,8 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
 
 class AppTheme {
+  /// Status and navigation bar icons that stay readable on [background].
+  static SystemUiOverlayStyle systemOverlay(Brightness background) {
+    final isDark = background == Brightness.dark;
+    final icons = isDark ? Brightness.light : Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: icons,
+      statusBarBrightness: background, // iOS
+      systemNavigationBarColor: isDark ? const Color(0xFF0A2421) : Colors.white,
+      systemNavigationBarIconBrightness: icons,
+    );
+  }
+
   // Light Theme (Clean modern Figma style)
   static ThemeData get lightTheme {
     return ThemeData(

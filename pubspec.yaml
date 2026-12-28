@@ -1,5 +1,5 @@
 name: fitnesstrack
-description: "A new Flutter project."
+description: "FitTrack - log workouts, follow daily goals and see your progress."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -40,9 +40,9 @@ dependencies:
   firebase_auth: ^5.3.1
   cloud_firestore: ^5.4.4
   google_sign_in: ^6.2.2
-  fl_chart: ^0.69.0
   intl: ^0.19.0
   url_launcher: ^6.3.2
+  shared_preferences: ^2.3.2
 
 dev_dependencies:
   flutter_test:

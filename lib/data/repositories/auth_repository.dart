@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 
@@ -6,6 +7,12 @@ class AuthRepository {
 
   AuthRepository({AuthService? authService})
       : _authService = authService ?? AuthService();
+
+  User? get currentUser => _authService.currentFirebaseUser;
+
+  Future<void> setRememberMe(bool remember) {
+    return _authService.setRememberMe(remember);
+  }
 
   Future<UserModel> login(String email, String password) {
     return _authService.signInWithEmailPassword(

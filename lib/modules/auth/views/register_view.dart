@@ -25,7 +25,7 @@ class RegisterView extends GetView<RegisterViewModel> {
                   children: [
                     // Back Button
                     InkWell(
-                      onTap: () => Get.back(),
+                      onTap: controller.goBack,
                       borderRadius: BorderRadius.circular(20),
                       child: Container(
                         width: 38,
@@ -112,7 +112,7 @@ class RegisterView extends GetView<RegisterViewModel> {
                     if (val == null || val.trim().isEmpty) {
                       return 'Please enter your email';
                     }
-                    if (!val.contains('@')) {
+                    if (!GetUtils.isEmail(val.trim())) {
                       return 'Please enter a valid email';
                     }
                     return null;
@@ -210,14 +210,14 @@ class RegisterView extends GetView<RegisterViewModel> {
                       ),
                       const SizedBox(height: 6),
                       Row(
-                        children: List.generate(4, (index) {
+                        children: List.generate(3, (index) {
                           final isFilled =
                               index < controller.strengthBarsFilled;
                           return Expanded(
                             child: Container(
                               height: 4,
                               margin: EdgeInsets.only(
-                                right: index == 3 ? 0 : 6,
+                                right: index == 2 ? 0 : 6,
                               ),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(2),

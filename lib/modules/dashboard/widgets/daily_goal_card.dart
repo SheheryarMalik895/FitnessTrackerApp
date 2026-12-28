@@ -74,12 +74,16 @@ class DailyGoalCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        'of $formattedTarget steps',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
+                      Flexible(
+                        child: Text(
+                          'of $formattedTarget steps',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
+                          ),
                         ),
                       ),
                     ],
@@ -101,7 +105,9 @@ class DailyGoalCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '$percent% complete · $formattedRemaining left',
+                    goal.stepsRemaining == 0
+                        ? 'Goal reached 🎉'
+                        : '$percent% complete · $formattedRemaining left',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

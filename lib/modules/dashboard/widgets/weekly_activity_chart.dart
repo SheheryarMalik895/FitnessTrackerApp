@@ -56,7 +56,7 @@ class WeeklyActivityChart extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Column(
+                Expanded(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -77,7 +77,7 @@ class WeeklyActivityChart extends StatelessWidget {
                       ),
                     ),
                   ],
-                ),
+                )),
                 InkWell(
                   onTap: onSeeAll,
                   borderRadius: BorderRadius.circular(8),

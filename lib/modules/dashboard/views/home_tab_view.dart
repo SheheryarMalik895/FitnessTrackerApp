@@ -47,7 +47,7 @@ class HomeTabView extends GetView<DashboardViewModel> {
 
               // 4. Recent Activities
               RecentActivitiesList(
-                activities: activities,
+                activities: activities.take(5).toList(),
                 onViewAll: () => controller.changeTab(1), // Switch to History
               ),
               const SizedBox(height: 80), // Extra space for FAB & Nav bar

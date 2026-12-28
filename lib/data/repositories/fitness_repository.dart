@@ -25,10 +25,6 @@ class FitnessRepository {
     return _fitnessService.getDailyGoal();
   }
 
-  Future<DailyGoalModel> recalculateDailyGoal() {
-    return _fitnessService.recalculateDailyGoal();
-  }
-
   Future<List<ActivityModel>> getRecentActivities() {
     return _fitnessService.getRecentActivities();
   }
@@ -49,8 +45,8 @@ class FitnessRepository {
     return _fitnessService.addNotification(notification);
   }
 
-  Future<void> markNotificationAsRead(String notificationId) {
-    return _fitnessService.markNotificationAsRead(notificationId);
+  Future<void> markNotificationsAsRead(Iterable<String> notificationIds) {
+    return _fitnessService.markNotificationsAsRead(notificationIds);
   }
 
   Future<void> clearAllNotifications() {

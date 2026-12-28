@@ -1,9 +1,10 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/utils/name_utils.dart';
 import '../viewmodels/dashboard_viewmodel.dart';
 
 class ProfileTabView extends StatefulWidget {
@@ -19,8 +20,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
   // 1. Edit Profile Modal
   void _showEditProfileModal(BuildContext context) {
     final nameController = TextEditingController(text: _viewModel.userName.value);
-    final user = FirebaseAuth.instance.currentUser;
-    final emailController = TextEditingController(text: user?.email ?? 'sheheryar123@gmail.com');
+    final emailController = TextEditingController(text: _viewModel.userEmail.value);
     final isDark = _viewModel.isDarkMode.value;
 
     showModalBottomSheet(
@@ -153,13 +153,16 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                 onPressed: () async {
                   final newName = nameController.text.trim();
                   if (newName.isNotEmpty) {
-                    await _viewModel.updateUserName(newName);
-                    if (ctx.mounted) Navigator.pop(ctx);
+                    final saved = await _viewModel.updateUserName(newName);
+                    if (saved && ctx.mounted) Navigator.pop(ctx);
                     Get.snackbar(
-                      'Profile Updated! ✅',
-                      'Your name has been updated to $newName',
+                      saved ? 'Profile Updated! ✅' : 'Name not saved',
+                      saved
+                          ? 'Your name has been updated to $newName'
+                          : 'Please check your connection and try again.',
                       snackPosition: SnackPosition.TOP,
-                      backgroundColor: const Color(0xFF00A896),
+                      backgroundColor:
+                          saved ? const Color(0xFF00A896) : const Color(0xFFEF4444),
                       colorText: Colors.white,
                       margin: const EdgeInsets.all(16),
                       borderRadius: 12,
@@ -220,7 +223,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Set your daily target',
+              unit == 'sessions' ? 'Set your weekly target' : 'Set your daily target',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 13,
                 color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
@@ -230,6 +233,10 @@ class _ProfileTabViewState extends State<ProfileTabView> {
             TextField(
               controller: controller,
               keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
               autofocus: true,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
@@ -355,7 +362,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                   ),
                 ),
                 subtitle: Text(
-                  'Get reminders at your scheduled workout time',
+                  'An evening nudge in the app if you have not trained yet',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
@@ -380,7 +387,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                   ),
                 ),
                 subtitle: Text(
-                  'Celebrate when you hit daily step or calorie targets',
+                  'Celebrate when you hit your daily targets',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
@@ -405,7 +412,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                   ),
                 ),
                 subtitle: Text(
-                  'Receive a weekly summary every Sunday evening',
+                  'A summary of your week in the app every Sunday evening',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
@@ -428,13 +435,11 @@ class _ProfileTabViewState extends State<ProfileTabView> {
   // 4. Privacy & Security Bottom Sheet
   void _showPrivacySheet(BuildContext context) {
     final isDark = _viewModel.isDarkMode.value;
-    bool twoFactor = _viewModel.twoFactorEnabled.value;
 
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Container(
+      builder: (ctx) => Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF0C2421) : Colors.white,
@@ -482,52 +487,31 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                     color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
                   ),
                 ),
-                onTap: () {
-                  final email = FirebaseAuth.instance.currentUser?.email;
-                  if (email != null) {
-                    FirebaseAuth.instance.sendPasswordResetEmail(email: email);
-                    Navigator.pop(ctx);
-                    Get.snackbar(
-                      'Reset Email Sent! 📩',
-                      'Check your inbox at $email to reset password',
-                      snackPosition: SnackPosition.TOP,
-                      backgroundColor: const Color(0xFF00A896),
-                      colorText: Colors.white,
-                      margin: const EdgeInsets.all(16),
-                      borderRadius: 12,
-                    );
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  String? error;
+                  try {
+                    await _viewModel.sendPasswordReset();
+                  } catch (e) {
+                    error = e.toString().replaceAll('Exception:', '').trim();
                   }
-                },
-              ),
-              Divider(color: isDark ? const Color(0xFF1B4E47) : const Color(0xFFF1F5F9)),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                activeThumbColor: const Color(0xFF00A896),
-                title: Text(
-                  'Two-Factor Authentication (2FA)',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-                subtitle: Text(
-                  'Require verification code on new sign-ins',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
-                  ),
-                ),
-                value: twoFactor,
-                onChanged: (val) {
-                  setSheetState(() => twoFactor = val);
-                  _viewModel.savePreferencesSettings(twoFactor: val);
+                  Get.snackbar(
+                    error == null ? 'Reset Email Sent! 📩' : 'Email not sent',
+                    error ??
+                        'Check your inbox at ${_viewModel.userEmail.value} to reset your password',
+                    snackPosition: SnackPosition.TOP,
+                    backgroundColor: error == null
+                        ? const Color(0xFF00A896)
+                        : const Color(0xFFEF4444),
+                    colorText: Colors.white,
+                    margin: const EdgeInsets.all(16),
+                    borderRadius: 12,
+                  );
                 },
               ),
             ],
           ),
         ),
-      ),
     );
   }
 
@@ -574,7 +558,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
             const SizedBox(height: 16),
             _FaqItem(
               question: 'How are calories calculated?',
-              answer: 'Calories are calculated based on your workout type, duration, and intensity using standard MET formulas.',
+              answer: 'They are estimated from the workout type and its duration. You can change the number before you save the workout.',
               isDark: isDark,
             ),
             const SizedBox(height: 10),
@@ -586,7 +570,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
             const SizedBox(height: 10),
             _FaqItem(
               question: 'Need dedicated assistance?',
-              answer: 'Submit a ticket directly to our support team and save your message to Firestore.',
+              answer: 'Send a ticket to our support team from here, or write to us by email.',
               isDark: isDark,
             ),
             const SizedBox(height: 20),
@@ -601,7 +585,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                         _showContactSupportModal(context);
                       },
                       icon: const Icon(Icons.support_agent_rounded, size: 18),
-                      label: const Text('In-App Ticket'),
+                      label: const Text('Send a Ticket'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF00A896),
                         foregroundColor: Colors.white,
@@ -619,17 +603,11 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                     child: OutlinedButton.icon(
                       onPressed: () {
                         Navigator.pop(ctx);
-                        // Save record to Firestore as well
-                        _viewModel.submitSupportTicket(
-                          subject: 'Support Inquiry via Gmail',
-                          message: 'User initiated contact to fittracksupport2@gmail.com',
-                          category: 'General Question',
-                        );
                         _launchEmailApp();
                       },
                       icon: const Icon(Icons.email_outlined, size: 18, color: Color(0xFF00A896)),
                       label: Text(
-                        'Open Gmail/Mail',
+                        'Write an Email',
                         style: GoogleFonts.plusJakartaSans(
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
@@ -653,7 +631,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
     );
   }
 
-  // 5b. Contact Support Form (Option 1: Firestore Database & Option 2: Direct Email App)
+  // 5b. Contact Support Form (in-app ticket or the user's email app)
   void _showContactSupportModal(BuildContext context) {
     final isDark = _viewModel.isDarkMode.value;
     final subjectController = TextEditingController();
@@ -876,7 +854,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                // Option 1: Submit to Firestore
+                // Option 1: In-app ticket
                 SizedBox(
                   width: double.infinity,
                   height: 48,
@@ -908,13 +886,16 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                               category: selectedCategory,
                             );
 
-                            setModalState(() => isSubmitting = false);
-                            if (ctx.mounted) Navigator.pop(ctx);
+                            // The sheet may have been closed in the meantime.
+                            if (ctx.mounted) {
+                              setModalState(() => isSubmitting = false);
+                              if (success) Navigator.pop(ctx);
+                            }
 
                             if (success) {
                               Get.snackbar(
                                 'Ticket Submitted',
-                                'Saved to Firestore (support_tickets) for fittracksupport2@gmail.com',
+                                'Thank you! Our support team will reply to your email address.',
                                 snackPosition: SnackPosition.TOP,
                                 backgroundColor: const Color(0xFF00A896),
                                 colorText: Colors.white,
@@ -926,7 +907,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                             } else {
                               Get.snackbar(
                                 'Submission Failed',
-                                'Could not save to database. Please check your connection.',
+                                'Please check your connection and try again.',
                                 snackPosition: SnackPosition.TOP,
                                 backgroundColor: const Color(0xFFEF4444),
                                 colorText: Colors.white,
@@ -946,7 +927,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                           )
                         : const Icon(Icons.cloud_upload_rounded, size: 20),
                     label: Text(
-                      'Submit Ticket to Firestore',
+                      'Submit Ticket',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -962,7 +943,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                // Option 2: Save to Firestore AND Open in Gmail / Email App
+                // Option 2: Email app
                 SizedBox(
                   width: double.infinity,
                   height: 48,
@@ -972,14 +953,6 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                       final msg = messageController.text.trim();
                       Navigator.pop(ctx);
 
-                      // 1. Save to Firestore database first
-                      _viewModel.submitSupportTicket(
-                        subject: subj.isNotEmpty ? subj : 'Support Request via Gmail',
-                        message: msg.isNotEmpty ? msg : 'Sent via Gmail to fittracksupport2@gmail.com',
-                        category: selectedCategory,
-                      );
-
-                      // 2. Launch Gmail / Mail app
                       _launchEmailApp(
                         subject: subj.isNotEmpty ? '[$selectedCategory] $subj' : 'FitTrack Support Request',
                         body: msg.isNotEmpty ? msg : null,
@@ -987,7 +960,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                     },
                     icon: const Icon(Icons.mail_outline_rounded, size: 20, color: Color(0xFF00A896)),
                     label: Text(
-                      'Send via Gmail / Email App',
+                      'Send via Email App',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -1012,11 +985,13 @@ class _ProfileTabViewState extends State<ProfileTabView> {
 
   // Helper method: Open device email app / Gmail (Web & Mobile supported) targeting fittracksupport2@gmail.com
   Future<void> _launchEmailApp({String? subject, String? body}) async {
-    final user = FirebaseAuth.instance.currentUser;
+    final account = _viewModel.userEmail.value.isNotEmpty
+        ? _viewModel.userEmail.value
+        : 'Not logged in';
     final cleanSubject = subject?.isNotEmpty == true ? subject! : 'FitTrack Support Request';
     final cleanBody = body?.isNotEmpty == true
-        ? '$body\n\n---\nFitTrack User: ${user?.email ?? "Not logged in"}'
-        : 'Hello FitTrack Support Team,\n\nI need help with:\n\n---\nFitTrack User: ${user?.email ?? "Not logged in"}';
+        ? '$body\n\n---\nFitTrack User: $account'
+        : 'Hello FitTrack Support Team,\n\nI need help with:\n\n---\nFitTrack User: $account';
 
     // 1. On Web Browser: open Gmail web compose targeting fittracksupport2@gmail.com in a new tab
     if (kIsWeb) {
@@ -1153,7 +1128,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
               ),
             ),
             ElevatedButton(
-              onPressed: () {
+              onPressed: rating == 0 ? null : () {
                 _viewModel.submitRating(
                   rating,
                   feedback: feedbackController.text.trim(),
@@ -1161,7 +1136,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                 Navigator.pop(ctx);
                 Get.snackbar(
                   'Thank you! ⭐',
-                  'Thank you for giving us $rating stars rating!',
+                  'You rated FitTrack $rating out of 5 stars.',
                   snackPosition: SnackPosition.TOP,
                   backgroundColor: const Color(0xFF00A896),
                   colorText: Colors.white,
@@ -1246,15 +1221,9 @@ class _ProfileTabViewState extends State<ProfileTabView> {
     return Obx(() {
       final goal = _viewModel.dailyGoal.value;
       final userName = _viewModel.userName.value;
-      final user = FirebaseAuth.instance.currentUser;
-      final email = user?.email ?? 'sheheryar123@gmail.com';
-
-      final nameParts = userName.split(' ');
-      final initials = nameParts.length > 1
-          ? '${nameParts[0][0]}${nameParts[1][0]}'.toUpperCase()
-          : userName.isNotEmpty
-              ? userName.substring(0, userName.length >= 2 ? 2 : 1).toUpperCase()
-              : 'SH';
+      final email = _viewModel.userEmail.value;
+      final memberSince = _viewModel.memberSince.value;
+      final initials = initialsOf(userName);
 
       final isDark = _viewModel.isDarkMode.value;
 
@@ -1330,7 +1299,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                   // Avatar & Info
                   Row(
                     children: [
-                      // Avatar with Pro badge
+                      // Avatar
                       GestureDetector(
                         onTap: () => _showEditProfileModal(context),
                         child: Stack(
@@ -1378,13 +1347,15 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                         ),
                       ),
                       const SizedBox(width: 16),
-                      // Name, Email, Pro badge
+                      // Name, email, member since
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               userName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
@@ -1403,7 +1374,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Row(
+                            if (memberSince.isNotEmpty) Row(
                               children: [
                                 Container(
                                   width: 6,
@@ -1415,7 +1386,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  'Pro Member · Since ${_viewModel.memberSince.value}',
+                                  'Member since $memberSince',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w600,
@@ -1438,7 +1409,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                   ),
                   const SizedBox(height: 16),
 
-                  // 3 Stats Strip (Interactive navigation & Real Firestore data)
+                  // 3 Stats Strip (tap to open the matching tab)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
@@ -1719,7 +1690,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                       '${goal.targetSteps}',
                       'steps',
                       (val) {
-                        _viewModel.dailyGoal.value = goal.copyWith(targetSteps: val);
+                        _viewModel.updateGoal(goal.copyWith(targetSteps: val));
                       },
                     ),
                   ),
@@ -1730,7 +1701,7 @@ class _ProfileTabViewState extends State<ProfileTabView> {
                     iconColor: const Color(0xFFF59E0B),
                     iconBgColor: isDark ? const Color(0xFF382D12) : const Color(0xFFFEF3C7),
                     title: 'Privacy & Security',
-                    subtitle: 'Password, 2FA',
+                    subtitle: 'Change your password',
                     isDark: isDark,
                     onTap: () => _showPrivacySheet(context),
                   ),

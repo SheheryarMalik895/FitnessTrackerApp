@@ -7,13 +7,11 @@ import '../viewmodels/dashboard_viewmodel.dart';
 class RecentActivitiesList extends StatelessWidget {
   final List<ActivityModel> activities;
   final VoidCallback? onViewAll;
-  final Function(ActivityModel)? onActivityTap;
 
   const RecentActivitiesList({
     super.key,
     required this.activities,
     this.onViewAll,
-    this.onActivityTap,
   });
 
   @override
@@ -79,7 +77,7 @@ class RecentActivitiesList extends StatelessWidget {
               ),
               child: Center(
                 child: Text(
-                  'No activities recorded yet today.\nTap + to log your first workout!',
+                  'No activities recorded yet.\nTap + to log your first workout!',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13,
@@ -99,7 +97,7 @@ class RecentActivitiesList extends StatelessWidget {
                 return _ActivityTile(
                   activity: activity,
                   isDark: isDark,
-                  onTap: () => onActivityTap?.call(activity),
+                  onTap: onViewAll,
                 );
               },
             ),

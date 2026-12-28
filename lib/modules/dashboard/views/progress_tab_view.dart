@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import '../../../data/models/daily_goal_model.dart';
 import '../viewmodels/dashboard_viewmodel.dart';
 
 class ProgressTabView extends StatefulWidget {
@@ -31,8 +32,6 @@ class _ProgressTabViewState extends State<ProgressTabView> {
     _selectedBarIndex = _getCurrentWeekDayIndex();
   }
 
-  final List<String> _weekDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
   @override
   Widget build(BuildContext context) {
     return Obx(() {
@@ -41,61 +40,27 @@ class _ProgressTabViewState extends State<ProgressTabView> {
       final activities = _viewModel.recentActivities;
 
       final now = DateTime.now();
-      final todayStart = DateTime(now.year, now.month, now.day);
-      final mondayThisWeek = todayStart.subtract(Duration(days: now.weekday - 1));
-      final sundayThisWeek = mondayThisWeek.add(const Duration(days: 6));
-      final nextMonday = mondayThisWeek.add(const Duration(days: 7));
+      final monday = DateTime(now.year, now.month, now.day - (now.weekday - 1));
+      final sunday = DateTime(monday.year, monday.month, monday.day + 6);
+      final isWeek = _timeRange == 'Week';
 
-      final firstDayOfMonth = DateTime(now.year, now.month, 1);
-      final lastDayOfMonth = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
+      final totalOverviewSteps = isWeek ? goal.totalWeeklySteps : goal.totalMonthlySteps;
+      final totalOverviewCalories =
+          isWeek ? goal.totalWeeklyCalories : goal.totalMonthlyCalories;
+      final totalOverviewDuration =
+          isWeek ? goal.totalWeeklyDuration : goal.totalMonthlyDuration;
 
-      final weekActivities = activities.where((a) {
-        final local = a.timestamp.toLocal();
-        return !local.isBefore(mondayThisWeek) && local.isBefore(nextMonday);
-      }).toList();
+      final daysInRange = isWeek ? 7 : DateTime(now.year, now.month + 1, 0).day;
+      final stepsTargetTotal = goal.targetSteps * daysInRange;
+      final calTargetTotal = goal.targetCalories * daysInRange;
+      final durTargetTotal = goal.targetDurationMinutes * daysInRange;
 
-      final monthActivities = activities.where((a) {
-        final local = a.timestamp.toLocal();
-        return !local.isBefore(firstDayOfMonth) && !local.isAfter(lastDayOfMonth);
-      }).toList();
-
-      // Aggregate totals based on _timeRange (Week vs Month)
-      final int totalOverviewSteps;
-      final int totalOverviewCalories;
-      final int totalOverviewDuration;
-
-      if (_timeRange == 'Week') {
-        final actSteps = weekActivities.fold(0, (sum, a) => sum + (a.steps ?? 0));
-        totalOverviewSteps = goal.totalWeeklySteps > 0 ? goal.totalWeeklySteps : actSteps;
-
-        final actCal = weekActivities.fold(0, (sum, a) => sum + a.caloriesBurned);
-        totalOverviewCalories = goal.totalWeeklyCalories > 0 ? goal.totalWeeklyCalories : actCal;
-
-        final actDur = weekActivities.fold(0, (sum, a) => sum + a.durationMinutes);
-        totalOverviewDuration = goal.totalWeeklyDuration > 0 ? goal.totalWeeklyDuration : actDur;
-      } else {
-        final actSteps = monthActivities.fold(0, (sum, a) => sum + (a.steps ?? 0));
-        totalOverviewSteps = goal.totalMonthlySteps > 0 ? goal.totalMonthlySteps : actSteps;
-
-        final actCal = monthActivities.fold(0, (sum, a) => sum + a.caloriesBurned);
-        totalOverviewCalories = goal.totalMonthlyCalories > 0 ? goal.totalMonthlyCalories : actCal;
-
-        final actDur = monthActivities.fold(0, (sum, a) => sum + a.durationMinutes);
-        totalOverviewDuration = goal.totalMonthlyDuration > 0 ? goal.totalMonthlyDuration : actDur;
-      }
-
-      final double stepsTargetTotal = (_timeRange == 'Week'
-              ? (goal.targetSteps * 7)
-              : (goal.targetSteps * 30))
-          .toDouble();
-      final double calTargetTotal = (_timeRange == 'Week'
-              ? (goal.targetCalories * 7)
-              : (goal.targetCalories * 30))
-          .toDouble();
-      final double durTargetTotal = (_timeRange == 'Week'
-              ? (goal.targetDurationMinutes * 7)
-              : (goal.targetDurationMinutes * 30))
-          .toDouble();
+      // Achievements are earned once, so they look at every workout ever logged.
+      final allSteps = activities.fold<int>(0, (sum, a) => sum + (a.steps ?? 0));
+      final allCalories = activities.fold<int>(0, (sum, a) => sum + a.caloriesBurned);
+      final allMinutes = activities.fold<int>(0, (sum, a) => sum + a.durationMinutes);
+      final weekWorkouts =
+          activities.where((a) => !a.timestamp.toLocal().isBefore(monday)).length;
 
       final double stepsPercent = stepsTargetTotal > 0
           ? (totalOverviewSteps / stepsTargetTotal).clamp(0.0, 1.0)
@@ -107,71 +72,23 @@ class _ProgressTabViewState extends State<ProgressTabView> {
           ? (totalOverviewDuration / durTargetTotal).clamp(0.0, 1.0)
           : 0.0;
 
-      // Dynamic chart labels & data based on _timeRange & _selectedMetric
-      List<String> chartLabels;
-      List<double> chartData;
+      // Chart labels & data for the selected range and metric
+      final chartLabels = isWeek ? DailyGoalModel.weekDays : DailyGoalModel.monthWeeks;
+      final chartTotals = switch (_selectedMetric) {
+        'Calories' => isWeek ? goal.weeklyCalories : goal.monthlyCalories,
+        'Duration' => isWeek ? goal.weeklyDuration : goal.monthlyDuration,
+        _ => isWeek ? goal.weeklySteps : goal.monthlySteps,
+      };
+      final chartData =
+          chartLabels.map((label) => (chartTotals[label] ?? 0).toDouble()).toList();
 
-      if (_timeRange == 'Week') {
-        chartLabels = _weekDays;
-        if (_selectedMetric == 'Steps') {
-          chartData = _weekDays.map((d) {
-            final dayActs = weekActivities.where((a) => DateFormat('EEE').format(a.timestamp.toLocal()) == d);
-            final actSteps = dayActs.fold<double>(0.0, (s, a) => s + (a.steps ?? 0));
-            final goalSteps = (goal.weeklySteps[d] ?? 0).toDouble();
-            return goalSteps > 0 ? goalSteps : actSteps;
-          }).toList();
-        } else if (_selectedMetric == 'Calories') {
-          chartData = _weekDays.map((d) {
-            final dayActs = weekActivities.where((a) => DateFormat('EEE').format(a.timestamp.toLocal()) == d);
-            final actCal = dayActs.fold<double>(0.0, (s, a) => s + a.caloriesBurned);
-            final goalCal = (goal.weeklyCalories[d] ?? 0).toDouble();
-            return goalCal > 0 ? goalCal : actCal;
-          }).toList();
-        } else {
-          chartData = _weekDays.map((d) {
-            final dayActs = weekActivities.where((a) => DateFormat('EEE').format(a.timestamp.toLocal()) == d);
-            final actDur = dayActs.fold<double>(0.0, (s, a) => s + a.durationMinutes);
-            final goalDur = (goal.weeklyDuration[d] ?? 0).toDouble();
-            return goalDur > 0 ? goalDur : actDur;
-          }).toList();
-        }
-      } else {
-        // 4 Weeks of the current month
-        chartLabels = ['W1', 'W2', 'W3', 'W4'];
-        chartData = List.generate(4, (weekIdx) {
-          final weekKey = 'W${weekIdx + 1}';
-          final startDay = weekIdx * 7 + 1;
-          final endDay = weekIdx == 3 ? lastDayOfMonth.day : (weekIdx + 1) * 7;
-          final acts = monthActivities.where((a) {
-            final d = a.timestamp.toLocal().day;
-            return d >= startDay && d <= endDay;
-          });
-
-          if (_selectedMetric == 'Steps') {
-            final actSteps = acts.fold<double>(0.0, (sum, a) => sum + (a.steps ?? 0));
-            final goalSteps = (goal.monthlySteps[weekKey] ?? 0).toDouble();
-            return goalSteps > 0 ? goalSteps : actSteps;
-          } else if (_selectedMetric == 'Calories') {
-            final actCal = acts.fold<double>(0.0, (sum, a) => sum + a.caloriesBurned);
-            final goalCal = (goal.monthlyCalories[weekKey] ?? 0).toDouble();
-            return goalCal > 0 ? goalCal : actCal;
-          } else {
-            final actDur = acts.fold<double>(0.0, (sum, a) => sum + a.durationMinutes);
-            final goalDur = (goal.monthlyDuration[weekKey] ?? 0).toDouble();
-            return goalDur > 0 ? goalDur : actDur;
-          }
-        });
-      }
-
-      // Calorie Trend 7-day data (Mon - Sun)
-      final calorieTrend = _weekDays.map((d) {
-        final dayActs = weekActivities.where((a) => DateFormat('EEE').format(a.timestamp.toLocal()) == d);
-        return dayActs.fold<double>(0.0, (s, a) => s + a.caloriesBurned);
-      }).toList();
+      final calorieTrend = DailyGoalModel.weekDays
+          .map((day) => (goal.weeklyCalories[day] ?? 0).toDouble())
+          .toList();
 
       final overviewTitle = _timeRange == 'Week' ? 'This Week Overview' : 'This Month Overview';
       final dateRangeStr = _timeRange == 'Week'
-          ? '${DateFormat('MMM d').format(mondayThisWeek)} - ${DateFormat('MMM d, yyyy').format(sundayThisWeek)}'
+          ? '${DateFormat('MMM d').format(monday)} - ${DateFormat('MMM d, yyyy').format(sunday)}'
           : DateFormat('MMMM yyyy').format(now);
 
       return RefreshIndicator(
@@ -195,7 +112,7 @@ class _ProgressTabViewState extends State<ProgressTabView> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Column(
+                  Expanded(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -217,7 +134,8 @@ class _ProgressTabViewState extends State<ProgressTabView> {
                         ),
                       ),
                     ],
-                  ),
+                  )),
+                  const SizedBox(width: 12),
 
                   // Week / Month Toggle Pills
                   Container(
@@ -270,7 +188,9 @@ class _ProgressTabViewState extends State<ProgressTabView> {
               const SizedBox(height: 18),
 
               // 3. Metric Selector Chips (Steps, Calories, Duration)
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   _MetricChip(
                     label: 'Steps',
@@ -280,7 +200,6 @@ class _ProgressTabViewState extends State<ProgressTabView> {
                     isDark: isDark,
                     onTap: () => setState(() => _selectedMetric = 'Steps'),
                   ),
-                  const SizedBox(width: 8),
                   _MetricChip(
                     label: 'Calories',
                     icon: Icons.local_fire_department_rounded,
@@ -289,7 +208,6 @@ class _ProgressTabViewState extends State<ProgressTabView> {
                     isDark: isDark,
                     onTap: () => setState(() => _selectedMetric = 'Calories'),
                   ),
-                  const SizedBox(width: 8),
                   _MetricChip(
                     label: 'Duration',
                     icon: Icons.timer_outlined,
@@ -316,7 +234,7 @@ class _ProgressTabViewState extends State<ProgressTabView> {
 
               // 5. Calorie Trend Spline / Wave Chart Card
               _CalorieTrendChartCard(
-                days: _weekDays,
+                days: DailyGoalModel.weekDays,
                 data: calorieTrend,
                 isDark: isDark,
               ),
@@ -330,11 +248,13 @@ class _ProgressTabViewState extends State<ProgressTabView> {
                 targetCalories: goal.targetCalories,
                 currentDuration: goal.activeDurationMinutes,
                 targetDuration: goal.targetDurationMinutes,
+                weekWorkouts: weekWorkouts,
+                targetWorkouts: goal.targetWorkouts,
                 isDark: isDark,
               ),
               const SizedBox(height: 20),
 
-              // 7. Achievements Section (Calculated dynamically from real Firestore workouts)
+              // 7. Achievements Section (based on all logged workouts)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -349,9 +269,9 @@ class _ProgressTabViewState extends State<ProgressTabView> {
                   Text(
                     '${[
                       activities.isNotEmpty,
-                      totalOverviewCalories >= 1000,
-                      totalOverviewDuration >= 100,
-                      totalOverviewSteps >= 10000,
+                      allCalories >= 1000,
+                      allMinutes >= 100,
+                      allSteps >= 10000,
                       activities.length >= 5,
                     ].where((bool d) => d).length}/5 Unlocked',
                     style: GoogleFonts.plusJakartaSans(
@@ -385,9 +305,9 @@ class _ProgressTabViewState extends State<ProgressTabView> {
                 bgColor: isDark ? const Color(0xFF382312) : const Color(0xFFFFF4EB),
                 title: 'Calorie Crusher',
                 subtitle: 'Burn 1,000 total calories',
-                progress: (totalOverviewCalories / 1000.0).clamp(0.0, 1.0),
-                progressLabel: '$totalOverviewCalories / 1,000 kcal',
-                isCompleted: totalOverviewCalories >= 1000,
+                progress: (allCalories / 1000.0).clamp(0.0, 1.0),
+                progressLabel: '$allCalories / 1,000 kcal',
+                isCompleted: allCalories >= 1000,
                 isDark: isDark,
               ),
               const SizedBox(height: 10),
@@ -399,9 +319,9 @@ class _ProgressTabViewState extends State<ProgressTabView> {
                 bgColor: isDark ? const Color(0xFF10334C) : const Color(0xFFE0F2FE),
                 title: 'Century Club',
                 subtitle: 'Log 100 total active minutes',
-                progress: (totalOverviewDuration / 100.0).clamp(0.0, 1.0),
-                progressLabel: '$totalOverviewDuration / 100 min',
-                isCompleted: totalOverviewDuration >= 100,
+                progress: (allMinutes / 100.0).clamp(0.0, 1.0),
+                progressLabel: '$allMinutes / 100 min',
+                isCompleted: allMinutes >= 100,
                 isDark: isDark,
               ),
               const SizedBox(height: 10),
@@ -413,9 +333,9 @@ class _ProgressTabViewState extends State<ProgressTabView> {
                 bgColor: isDark ? const Color(0xFF12382B) : const Color(0xFFD1FAE5),
                 title: 'Step Champion',
                 subtitle: 'Reach 10,000 total steps',
-                progress: (totalOverviewSteps / 10000.0).clamp(0.0, 1.0),
-                progressLabel: '$totalOverviewSteps / 10,000 steps',
-                isCompleted: totalOverviewSteps >= 10000,
+                progress: (allSteps / 10000.0).clamp(0.0, 1.0),
+                progressLabel: '$allSteps / 10,000 steps',
+                isCompleted: allSteps >= 10000,
                 isDark: isDark,
               ),
               const SizedBox(height: 10),
@@ -1104,7 +1024,12 @@ class _GoalProgressCard extends StatelessWidget {
   final int targetCalories;
   final int currentDuration;
   final int targetDuration;
+  final int weekWorkouts;
+  final int targetWorkouts;
   final bool isDark;
+
+  static double _ratio(int value, int target) =>
+      target > 0 ? (value / target).clamp(0.0, 1.0) : 0.0;
 
   const _GoalProgressCard({
     required this.currentSteps,
@@ -1113,6 +1038,8 @@ class _GoalProgressCard extends StatelessWidget {
     required this.targetCalories,
     required this.currentDuration,
     required this.targetDuration,
+    required this.weekWorkouts,
+    required this.targetWorkouts,
     this.isDark = false,
   });
 
@@ -1151,7 +1078,7 @@ class _GoalProgressCard extends StatelessWidget {
           _LinearGoalRow(
             label: 'Daily Steps',
             valueText: '$currentSteps / $targetSteps steps',
-            percent: (currentSteps / targetSteps).clamp(0.0, 1.0),
+            percent: _ratio(currentSteps, targetSteps),
             color: const Color(0xFF00A896),
             isDark: isDark,
           ),
@@ -1161,7 +1088,7 @@ class _GoalProgressCard extends StatelessWidget {
           _LinearGoalRow(
             label: 'Calories Goal',
             valueText: '$currentCalories / $targetCalories kcal',
-            percent: (currentCalories / targetCalories).clamp(0.0, 1.0),
+            percent: _ratio(currentCalories, targetCalories),
             color: const Color(0xFFFF7A00),
             isDark: isDark,
           ),
@@ -1171,8 +1098,18 @@ class _GoalProgressCard extends StatelessWidget {
           _LinearGoalRow(
             label: 'Active Time',
             valueText: '$currentDuration / $targetDuration min',
-            percent: (currentDuration / targetDuration).clamp(0.0, 1.0),
+            percent: _ratio(currentDuration, targetDuration),
             color: const Color(0xFF0284C7),
+            isDark: isDark,
+          ),
+          const SizedBox(height: 14),
+
+          // Weekly Workouts Bar
+          _LinearGoalRow(
+            label: 'Workouts This Week',
+            valueText: '$weekWorkouts / $targetWorkouts sessions',
+            percent: _ratio(weekWorkouts, targetWorkouts),
+            color: const Color(0xFFA855F7),
             isDark: isDark,
           ),
         ],

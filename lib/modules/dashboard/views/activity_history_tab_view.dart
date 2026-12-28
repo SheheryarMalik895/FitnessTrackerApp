@@ -24,6 +24,7 @@ class _ActivityHistoryTabViewState extends State<ActivityHistoryTabView> {
     'Walking',
     'HIIT',
     'Swimming',
+    'Jump Rope',
   ];
 
   bool _matchesFilter(ActivityModel activity, String filter) {
@@ -43,9 +44,48 @@ class _ActivityHistoryTabViewState extends State<ActivityHistoryTabView> {
         return activity.type == ActivityType.hiit;
       case 'Swimming':
         return activity.type == ActivityType.swimming;
+      case 'Jump Rope':
+        return activity.type == ActivityType.jumpRope;
       default:
         return true;
     }
+  }
+
+  Future<bool> _confirmDelete(ActivityModel activity, bool isDark) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF0C2421) : Colors.white,
+        title: Text(
+          'Delete workout?',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
+          ),
+        ),
+        content: Text(
+          '${activity.title} (${activity.durationMinutes} min, '
+          '${activity.caloriesBurned} kcal) will be removed from your history.',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 14,
+            color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: const Color(0xFFEF4444)),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   @override
@@ -96,7 +136,7 @@ class _ActivityHistoryTabViewState extends State<ActivityHistoryTabView> {
               ),
               const SizedBox(height: 2),
               Text(
-                'All your logged workouts',
+                'Swipe a workout to the left to delete it',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
@@ -237,7 +277,9 @@ class _ActivityHistoryTabViewState extends State<ActivityHistoryTabView> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'No $_selectedFilter workouts found',
+                        _selectedFilter == 'All'
+                            ? 'No workouts yet'
+                            : 'No $_selectedFilter workouts found',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -263,9 +305,27 @@ class _ActivityHistoryTabViewState extends State<ActivityHistoryTabView> {
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final activity = filteredActivities[index];
-                    return _HistoryActivityCard(
-                      activity: activity,
-                      isDark: isDark,
+                    return Dismissible(
+                      key: ValueKey(activity.id),
+                      direction: DismissDirection.endToStart,
+                      confirmDismiss: (_) => _confirmDelete(activity, isDark),
+                      onDismissed: (_) => _viewModel.deleteActivity(activity),
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 22),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                      child: _HistoryActivityCard(
+                        activity: activity,
+                        isDark: isDark,
+                      ),
                     );
                   },
                 ),
@@ -440,6 +500,19 @@ class _HistoryActivityCard extends StatelessWidget {
                       ),
                   ],
                 ),
+                if (activity.notes != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    activity.notes!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                      color: isDark ? const Color(0xFF99E2DA) : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

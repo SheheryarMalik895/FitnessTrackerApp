@@ -11,6 +11,10 @@ class NotificationModel {
   final DateTime timestamp;
   final bool isRead;
 
+  /// Dismissed by the user. Kept for the rest of the day so that the same
+  /// notification is not created again right after "Clear All".
+  final bool isCleared;
+
   const NotificationModel({
     required this.id,
     required this.title,
@@ -18,6 +22,7 @@ class NotificationModel {
     required this.type,
     required this.timestamp,
     this.isRead = false,
+    this.isCleared = false,
   });
 
   String get relativeTimeAgo {
@@ -98,6 +103,7 @@ class NotificationModel {
       'type': type.name,
       'timestamp': timestamp.toIso8601String(),
       'isRead': isRead,
+      'isCleared': isCleared,
     };
   }
 
@@ -114,6 +120,7 @@ class NotificationModel {
           ? DateTime.tryParse(json['timestamp'] as String) ?? DateTime.now()
           : DateTime.now(),
       isRead: json['isRead'] as bool? ?? false,
+      isCleared: json['isCleared'] as bool? ?? false,
     );
   }
 
@@ -124,6 +131,7 @@ class NotificationModel {
     NotificationType? type,
     DateTime? timestamp,
     bool? isRead,
+    bool? isCleared,
   }) {
     return NotificationModel(
       id: id ?? this.id,
@@ -132,6 +140,7 @@ class NotificationModel {
       type: type ?? this.type,
       timestamp: timestamp ?? this.timestamp,
       isRead: isRead ?? this.isRead,
+      isCleared: isCleared ?? this.isCleared,
     );
   }
 }

@@ -149,14 +149,14 @@ class ActivityModel {
         (e) => e.name == json['type'],
         orElse: () => ActivityType.running,
       ),
-      durationMinutes: json['durationMinutes'] as int? ?? 0,
-      caloriesBurned: json['caloriesBurned'] as int? ?? 0,
+      durationMinutes: (json['durationMinutes'] as num?)?.round() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.round() ?? 0,
       timestamp: json['timestamp'] != null
           ? (DateTime.tryParse(json['timestamp'] as String)?.toLocal() ?? DateTime.now())
           : DateTime.now(),
       timeLabel: json['timeLabel'] as String?,
       distanceKm: (json['distanceKm'] as num?)?.toDouble(),
-      steps: json['steps'] as int?,
+      steps: (json['steps'] as num?)?.round(),
       notes: json['notes'] as String?,
     );
   }

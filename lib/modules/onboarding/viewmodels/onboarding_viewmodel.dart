@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/services/app_preferences.dart';
 import '../models/onboarding_model.dart';
 
 class OnboardingViewModel extends GetxController {
@@ -66,10 +67,12 @@ class OnboardingViewModel extends GetxController {
   }
 
   void getStarted() {
+    AppPreferences.setOnboardingSeen();
     Get.toNamed(Routes.register);
   }
 
   void goToLogin() {
+    AppPreferences.setOnboardingSeen();
     Get.toNamed(Routes.login);
   }
 

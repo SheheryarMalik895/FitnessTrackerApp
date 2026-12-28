@@ -64,7 +64,7 @@ class LoginView extends GetView<LoginViewModel> {
                     if (val == null || val.trim().isEmpty) {
                       return 'Please enter your email';
                     }
-                    if (!val.contains('@')) {
+                    if (!GetUtils.isEmail(val.trim())) {
                       return 'Please enter a valid email';
                     }
                     return null;
@@ -213,8 +213,10 @@ class LoginView extends GetView<LoginViewModel> {
                 SizedBox(
                   width: double.infinity,
                   height: 50,
-                  child: OutlinedButton(
-                    onPressed: controller.signInWithGoogle,
+                  child: Obx(() => OutlinedButton(
+                    onPressed: controller.isLoading.value
+                        ? null
+                        : controller.signInWithGoogle,
                     style: OutlinedButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: const Color(0xFF1E293B),
@@ -238,7 +240,7 @@ class LoginView extends GetView<LoginViewModel> {
                         ),
                       ],
                     ),
-                  ),
+                  )),
                 ),
 
                 const SizedBox(height: 48),

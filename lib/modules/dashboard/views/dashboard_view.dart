@@ -31,7 +31,7 @@ class DashboardView extends GetView<DashboardViewModel> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const NotificationsBottomSheet(),
-    );
+    ).whenComplete(controller.markNotificationsAsRead);
   }
 
   @override
@@ -73,7 +73,10 @@ class DashboardView extends GetView<DashboardViewModel> {
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton(
+        // Not on the profile tab, where it would cover the settings.
+        floatingActionButton: controller.currentTabIndex.value == 3
+            ? null
+            : FloatingActionButton(
           onPressed: () => _openAddActivityModal(context),
           backgroundColor: const Color(0xFF00A896),
           elevation: 4,
@@ -181,7 +184,7 @@ class _DashboardHeader extends StatelessWidget {
                         size: 20,
                       ),
                       Obx(
-                        () => controller.notifications.isNotEmpty
+                        () => controller.hasUnreadNotifications
                             ? Positioned(
                                 top: 9,
                                 right: 10,

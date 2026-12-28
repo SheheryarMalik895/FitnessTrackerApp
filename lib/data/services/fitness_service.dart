@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import '../models/activity_model.dart';
 import '../models/daily_goal_model.dart';
 import '../models/notification_model.dart';
@@ -73,285 +72,70 @@ class FitnessService {
     }
   }
 
-  // Fetch Daily Goal directly from Firestore (computed from real activities if goal doc missing, stale, or incomplete)
+  // Fetch the saved goal targets. Progress is always computed from activities.
   Future<DailyGoalModel> getDailyGoal() async {
-    if (isFirestoreAvailable) {
-      try {
-        final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
-        final doc = await _firestore!
-            .collection('users')
-            .doc(_currentUserId)
-            .collection('goals')
-            .doc('today')
-            .get();
-
-        if (doc.exists && doc.data() != null) {
-          final data = doc.data()!;
-          if (data['date'] == todayStr &&
-              data['weeklyCalories'] != null &&
-              data['weeklyDuration'] != null &&
-              data['monthlyCalories'] != null &&
-              data['monthlyDuration'] != null &&
-              data['monthlySteps'] != null) {
-            return DailyGoalModel.fromJson(data);
-          }
-        }
-        // Recompute from real activities in Firestore for today and sync to Firestore
-        return await recalculateDailyGoal();
-      } catch (e) {
-        debugPrint('Firestore getDailyGoal error: $e');
-      }
-    }
-
-    return DailyGoalModel.initial();
-  }
-
-  // Fetch Recent Activities directly from Firestore
-  Future<List<ActivityModel>> getRecentActivities() async {
-    if (isFirestoreAvailable) {
-      try {
-        final query = await _firestore!
-            .collection('users')
-            .doc(_currentUserId)
-            .collection('activities')
-            .orderBy('timestamp', descending: true)
-            .get();
-
-        return query.docs
-            .map((d) => ActivityModel.fromJson({...d.data(), 'id': d.id}))
-            .toList();
-      } catch (e) {
-        debugPrint('Firestore getRecentActivities error: $e');
-      }
-    }
-
-    return <ActivityModel>[];
-  }
-
-  // Add new workout activity to Firestore and recalculate real daily stats
-  Future<void> addActivity(ActivityModel activity) async {
-    if (isFirestoreAvailable) {
-      try {
-        await _firestore!
-            .collection('users')
-            .doc(_currentUserId)
-            .collection('activities')
-            .doc(activity.id)
-            .set(activity.toJson(), SetOptions(merge: true));
-
-        // Automatically recalculate real aggregated goal in Firestore
-        await recalculateDailyGoal();
-        debugPrint('Activity saved to Firestore: ${activity.title}');
-      } catch (e) {
-        debugPrint('Error saving activity to Firestore: $e');
-      }
-    }
-  }
-
-  // Recalculate daily goal from actual user activities logged in Firestore
-  Future<DailyGoalModel> recalculateDailyGoal() async {
     if (!isFirestoreAvailable) return DailyGoalModel.initial();
 
-    try {
-      final query = await _firestore!
-          .collection('users')
-          .doc(_currentUserId)
-          .collection('activities')
-          .get();
+    final doc = await _firestore!
+        .collection('users')
+        .doc(_currentUserId)
+        .collection('goals')
+        .doc('today')
+        .get();
+    final data = doc.data();
+    return data == null ? DailyGoalModel.initial() : DailyGoalModel.fromJson(data);
+  }
 
-      final now = DateTime.now();
-      final todayStr = DateFormat('yyyy-MM-dd').format(now);
-      final todayStart = DateTime(now.year, now.month, now.day);
-      final mondayThisWeek = todayStart.subtract(Duration(days: now.weekday - 1));
-      final nextMonday = mondayThisWeek.add(const Duration(days: 7));
+  // Fetch all activities, newest first
+  Future<List<ActivityModel>> getRecentActivities() async {
+    if (!isFirestoreAvailable) return <ActivityModel>[];
 
-      int todaySteps = 0;
-      int todayCalories = 0;
-      int todayMinutes = 0;
-      int todayWorkouts = 0;
+    final query = await _firestore!
+        .collection('users')
+        .doc(_currentUserId)
+        .collection('activities')
+        .orderBy('timestamp', descending: true)
+        .get();
 
-      final firstDayOfMonth = DateTime(now.year, now.month, 1);
-      final lastDayOfMonth = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
+    return query.docs
+        .map((d) => ActivityModel.fromJson({...d.data(), 'id': d.id}))
+        .toList();
+  }
 
-      final Map<String, int> weeklySteps = {
-        'Mon': 0,
-        'Tue': 0,
-        'Wed': 0,
-        'Thu': 0,
-        'Fri': 0,
-        'Sat': 0,
-        'Sun': 0,
-      };
+  // Save a workout. Errors are passed on so that the UI can report them.
+  Future<void> addActivity(ActivityModel activity) async {
+    if (!isFirestoreAvailable) return;
 
-      final Map<String, int> weeklyCalories = {
-        'Mon': 0,
-        'Tue': 0,
-        'Wed': 0,
-        'Thu': 0,
-        'Fri': 0,
-        'Sat': 0,
-        'Sun': 0,
-      };
-
-      final Map<String, int> weeklyDuration = {
-        'Mon': 0,
-        'Tue': 0,
-        'Wed': 0,
-        'Thu': 0,
-        'Fri': 0,
-        'Sat': 0,
-        'Sun': 0,
-      };
-
-      final Map<String, int> monthlySteps = {
-        'W1': 0,
-        'W2': 0,
-        'W3': 0,
-        'W4': 0,
-      };
-
-      final Map<String, int> monthlyCalories = {
-        'W1': 0,
-        'W2': 0,
-        'W3': 0,
-        'W4': 0,
-      };
-
-      final Map<String, int> monthlyDuration = {
-        'W1': 0,
-        'W2': 0,
-        'W3': 0,
-        'W4': 0,
-      };
-
-      for (final doc in query.docs) {
-        final act = ActivityModel.fromJson({...doc.data(), 'id': doc.id});
-        final actDate = act.timestamp.toLocal();
-
-        // Check if activity is from today
-        if (actDate.year == now.year && actDate.month == now.month && actDate.day == now.day) {
-          todaySteps += act.steps ?? 0;
-          todayCalories += act.caloriesBurned;
-          todayMinutes += act.durationMinutes;
-          todayWorkouts += 1;
-        }
-
-        // Aggregate weekly steps, calories, and duration for current calendar week (Mon - Sun)
-        if (!actDate.isBefore(mondayThisWeek) && actDate.isBefore(nextMonday)) {
-          final dayName = DateFormat('EEE').format(actDate); // Mon, Tue, etc.
-          if (weeklySteps.containsKey(dayName)) {
-            weeklySteps[dayName] = (weeklySteps[dayName] ?? 0) + (act.steps ?? 0);
-            weeklyCalories[dayName] = (weeklyCalories[dayName] ?? 0) + act.caloriesBurned;
-            weeklyDuration[dayName] = (weeklyDuration[dayName] ?? 0) + act.durationMinutes;
-          }
-        }
-
-        // Aggregate monthly steps, calories, and duration for current calendar month
-        if (!actDate.isBefore(firstDayOfMonth) && !actDate.isAfter(lastDayOfMonth)) {
-          final dayNum = actDate.day;
-          final String weekKey;
-          if (dayNum <= 7) {
-            weekKey = 'W1';
-          } else if (dayNum <= 14) {
-            weekKey = 'W2';
-          } else if (dayNum <= 21) {
-            weekKey = 'W3';
-          } else {
-            weekKey = 'W4';
-          }
-
-          monthlySteps[weekKey] = (monthlySteps[weekKey] ?? 0) + (act.steps ?? 0);
-          monthlyCalories[weekKey] = (monthlyCalories[weekKey] ?? 0) + act.caloriesBurned;
-          monthlyDuration[weekKey] = (monthlyDuration[weekKey] ?? 0) + act.durationMinutes;
-        }
-      }
-
-      // Fetch user's existing target settings if any
-      final goalDoc = await _firestore!
-          .collection('users')
-          .doc(_currentUserId)
-          .collection('goals')
-          .doc('today')
-          .get();
-
-      int targetSteps = 10000;
-      int targetCalories = 500;
-      int targetMinutes = 45;
-      int targetWorkouts = 5;
-
-      if (goalDoc.exists && goalDoc.data() != null) {
-        final data = goalDoc.data()!;
-        targetSteps = (data['targetSteps'] as num?)?.toInt() ?? 10000;
-        targetCalories = (data['targetCalories'] as num?)?.toInt() ?? 500;
-        targetMinutes = (data['targetDurationMinutes'] as num?)?.toInt() ?? 45;
-        targetWorkouts = (data['targetWorkouts'] as num?)?.toInt() ?? 5;
-      }
-
-      final computedGoal = DailyGoalModel(
-        currentSteps: todaySteps,
-        targetSteps: targetSteps,
-        caloriesBurned: todayCalories,
-        targetCalories: targetCalories,
-        activeDurationMinutes: todayMinutes,
-        targetDurationMinutes: targetMinutes,
-        workoutsCount: todayWorkouts,
-        targetWorkouts: targetWorkouts,
-        weeklySteps: weeklySteps,
-        weeklyCalories: weeklyCalories,
-        weeklyDuration: weeklyDuration,
-        monthlySteps: monthlySteps,
-        monthlyCalories: monthlyCalories,
-        monthlyDuration: monthlyDuration,
-        date: todayStr,
-      );
-
-      // Save computed goal to Firestore
-      await _firestore!
-          .collection('users')
-          .doc(_currentUserId)
-          .collection('goals')
-          .doc('today')
-          .set(computedGoal.toJson(), SetOptions(merge: true));
-
-      return computedGoal;
-    } catch (e) {
-      debugPrint('Error recalculating goal from Firestore: $e');
-      return DailyGoalModel.initial();
-    }
+    await _firestore!
+        .collection('users')
+        .doc(_currentUserId)
+        .collection('activities')
+        .doc(activity.id)
+        .set(activity.toJson(), SetOptions(merge: true));
   }
 
   // Save or update daily goal targets in Firestore
   Future<void> saveDailyGoal(DailyGoalModel goal) async {
-    if (isFirestoreAvailable) {
-      try {
-        await _firestore!
-            .collection('users')
-            .doc(_currentUserId)
-            .collection('goals')
-            .doc('today')
-            .set(goal.toJson(), SetOptions(merge: true));
-        debugPrint('Daily goal successfully synced to Firestore');
-      } catch (e) {
-        debugPrint('Error saving daily goal to Firestore: $e');
-      }
-    }
+    if (!isFirestoreAvailable) return;
+
+    await _firestore!
+        .collection('users')
+        .doc(_currentUserId)
+        .collection('goals')
+        .doc('today')
+        .set(goal.toJson(), SetOptions(merge: true));
   }
 
-  // Delete activity from Firestore and recompute
+  // Delete a workout from Firestore
   Future<void> deleteActivity(String activityId) async {
-    if (isFirestoreAvailable) {
-      try {
-        await _firestore!
-            .collection('users')
-            .doc(_currentUserId)
-            .collection('activities')
-            .doc(activityId)
-            .delete();
-        await recalculateDailyGoal();
-      } catch (e) {
-        debugPrint('Error deleting activity from Firestore: $e');
-      }
-    }
+    if (!isFirestoreAvailable) return;
+
+    await _firestore!
+        .collection('users')
+        .doc(_currentUserId)
+        .collection('activities')
+        .doc(activityId)
+        .delete();
   }
 
   // Stream notifications in real-time from Firestore
@@ -390,66 +174,70 @@ class FitnessService {
     }
   }
 
-  // Mark notification as read
-  Future<void> markNotificationAsRead(String notificationId) async {
-    if (isFirestoreAvailable) {
-      try {
-        await _firestore!
-            .collection('users')
-            .doc(_currentUserId)
-            .collection('notifications')
-            .doc(notificationId)
-            .update({'isRead': true});
-      } catch (e) {
-        debugPrint('Error marking notification as read: $e');
+  // Mark notifications as read
+  Future<void> markNotificationsAsRead(Iterable<String> notificationIds) async {
+    if (!isFirestoreAvailable) return;
+    try {
+      final collection = _firestore!
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('notifications');
+      final batch = _firestore!.batch();
+      for (final id in notificationIds) {
+        batch.set(collection.doc(id), {'isRead': true}, SetOptions(merge: true));
       }
+      await batch.commit();
+    } catch (e) {
+      debugPrint('Error marking notifications as read: $e');
     }
   }
 
-  // Clear all notifications
+  // Clear all notifications. Today's are only hidden, otherwise the goal check
+  // would create them again; older ones are deleted.
   Future<void> clearAllNotifications() async {
-    if (isFirestoreAvailable) {
-      try {
-        final query = await _firestore!
-            .collection('users')
-            .doc(_currentUserId)
-            .collection('notifications')
-            .get();
-        for (final doc in query.docs) {
-          await doc.reference.delete();
+    if (!isFirestoreAvailable) return;
+    try {
+      final query = await _firestore!
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('notifications')
+          .get();
+      final now = DateTime.now();
+      final batch = _firestore!.batch();
+      for (final doc in query.docs) {
+        final date = NotificationModel.fromJson(doc.data()).timestamp.toLocal();
+        final isToday =
+            date.year == now.year && date.month == now.month && date.day == now.day;
+        if (isToday) {
+          batch.update(doc.reference, {'isCleared': true, 'isRead': true});
+        } else {
+          batch.delete(doc.reference);
         }
-      } catch (e) {
-        debugPrint('Error clearing notifications: $e');
       }
+      await batch.commit();
+    } catch (e) {
+      debugPrint('Error clearing notifications: $e');
     }
   }
 
-  // Calculate real consecutive workout day streak
-  int calculateStreak(List<ActivityModel> activities) {
-    if (activities.isEmpty) return 0;
+  // Number of consecutive days with a workout, ending today or yesterday
+  int calculateStreak(List<ActivityModel> activities, {DateTime? now}) {
+    final days = activities.map((a) {
+      final d = a.timestamp.toLocal();
+      return DateTime(d.year, d.month, d.day);
+    }).toSet();
 
-    final Set<String> distinctDays = activities
-        .map((a) => DateFormat('yyyy-MM-dd').format(a.timestamp.toLocal()))
-        .toSet();
-
-    final now = DateTime.now();
-    final todayStr = DateFormat('yyyy-MM-dd').format(now);
-    final yesterdayStr = DateFormat('yyyy-MM-dd').format(now.subtract(const Duration(days: 1)));
-
-    if (!distinctDays.contains(todayStr) && !distinctDays.contains(yesterdayStr)) {
-      return 0;
+    final today = now ?? DateTime.now();
+    var day = DateTime(today.year, today.month, today.day);
+    if (!days.contains(day)) {
+      day = DateTime(day.year, day.month, day.day - 1);
     }
 
-    int streak = 0;
-    DateTime checkDate = distinctDays.contains(todayStr)
-        ? now
-        : now.subtract(const Duration(days: 1));
-
-    while (distinctDays.contains(DateFormat('yyyy-MM-dd').format(checkDate))) {
+    var streak = 0;
+    while (days.contains(day)) {
       streak++;
-      checkDate = checkDate.subtract(const Duration(days: 1));
+      day = DateTime(day.year, day.month, day.day - 1);
     }
-
     return streak;
   }
 
@@ -497,7 +285,7 @@ class FitnessService {
       try {
         final doc = await _firestore!.collection('users').doc(_currentUserId).get();
         if (doc.exists && doc.data() != null) {
-          return doc.data()?['rating'] as int?;
+          return (doc.data()?['rating'] as num?)?.toInt();
         }
       } catch (e) {
         debugPrint('Error getting rating: $e');
@@ -506,7 +294,7 @@ class FitnessService {
     return null;
   }
 
-  // Save user preferences (notifications, 2FA, units)
+  // Save user preferences (notifications, theme)
   Future<void> savePreferences(Map<String, dynamic> preferences) async {
     if (isFirestoreAvailable) {
       try {
@@ -586,21 +374,12 @@ class FitnessService {
 
   // Update user name in Firebase Auth & Firestore
   Future<void> updateProfileName(String newName) async {
-    if (isFirestoreAvailable) {
-      try {
-        final user = FirebaseAuth.instance.currentUser;
-        await user?.updateDisplayName(newName);
+    if (!isFirestoreAvailable) return;
 
-        await _firestore!
-            .collection('users')
-            .doc(_currentUserId)
-            .set({
-          'name': newName,
-        }, SetOptions(merge: true));
-        debugPrint('Profile name updated to $newName');
-      } catch (e) {
-        debugPrint('Error updating profile name: $e');
-      }
-    }
+    await FirebaseAuth.instance.currentUser?.updateDisplayName(newName);
+    await _firestore!
+        .collection('users')
+        .doc(_currentUserId)
+        .set({'name': newName}, SetOptions(merge: true));
   }
 }

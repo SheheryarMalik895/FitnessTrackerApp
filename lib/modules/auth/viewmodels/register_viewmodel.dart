@@ -19,9 +19,10 @@ class RegisterViewModel extends GetxController {
 
   final RxBool isPasswordVisible = false.obs;
   final RxBool isConfirmPasswordVisible = false.obs;
-  final RxBool agreeToTerms = true.obs;
+  final RxBool agreeToTerms = false.obs;
   final RxBool isLoading = false.obs;
-  final Rx<PasswordStrength> passwordStrength = PasswordStrength.medium.obs;
+  final RxBool isPasswordEmpty = true.obs;
+  final Rx<PasswordStrength> passwordStrength = PasswordStrength.weak.obs;
 
   @override
   void onInit() {
@@ -43,18 +44,26 @@ class RegisterViewModel extends GetxController {
 
   void _calculatePasswordStrength() {
     final pass = passwordController.text;
-    if (pass.isEmpty) {
-      passwordStrength.value = PasswordStrength.weak;
-    } else if (pass.length < 6) {
-      passwordStrength.value = PasswordStrength.weak;
-    } else if (pass.length < 9) {
-      passwordStrength.value = PasswordStrength.medium;
-    } else {
-      passwordStrength.value = PasswordStrength.strong;
-    }
+    passwordStrength.value = strengthOf(pass);
+    isPasswordEmpty.value = pass.isEmpty;
+  }
+
+  /// Length alone is not enough: "aaaaaaaaaa" is long but easy to guess.
+  static PasswordStrength strengthOf(String password) {
+    final characterKinds = [
+      RegExp(r'[a-z]'),
+      RegExp(r'[A-Z]'),
+      RegExp(r'[0-9]'),
+      RegExp(r'[^a-zA-Z0-9]'),
+    ].where((kind) => kind.hasMatch(password)).length;
+
+    if (password.length < 6 || characterKinds < 2) return PasswordStrength.weak;
+    if (password.length < 9 || characterKinds < 3) return PasswordStrength.medium;
+    return PasswordStrength.strong;
   }
 
   int get strengthBarsFilled {
+    if (isPasswordEmpty.value) return 0;
     switch (passwordStrength.value) {
       case PasswordStrength.weak:
         return 1;
@@ -66,6 +75,7 @@ class RegisterViewModel extends GetxController {
   }
 
   String get strengthLabel {
+    if (isPasswordEmpty.value) return '';
     switch (passwordStrength.value) {
       case PasswordStrength.weak:
         return 'Weak';
@@ -106,6 +116,7 @@ class RegisterViewModel extends GetxController {
     try {
       isLoading.value = true;
 
+      await _authRepository.setRememberMe(true);
       await _authRepository.register(
         nameController.text.trim(),
         emailController.text.trim(),
@@ -128,9 +139,18 @@ class RegisterViewModel extends GetxController {
     }
   }
 
+  /// Register can be opened from onboarding as well as from login, so going
+  /// back does not always lead to the login screen.
   void goToLogin() {
-    Get.back();
+    if (Get.previousRoute == Routes.login) {
+      goBack();
+    } else {
+      Get.offNamed(Routes.login);
+    }
   }
+
+  // closeOverlays: otherwise GetX only closes an open snackbar and stays here.
+  void goBack() => Get.back(closeOverlays: true);
 
   @override
   void onClose() {

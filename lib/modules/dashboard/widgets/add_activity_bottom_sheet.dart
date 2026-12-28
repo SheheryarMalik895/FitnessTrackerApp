@@ -1,4 +1,6 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -41,7 +43,7 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
   final _caloriesController = TextEditingController(text: '380');
   final _stepsController = TextEditingController(text: '5200');
   final _notesController = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
+  String? _durationError;
 
   final List<_ExerciseOption> _exercises = const [
     _ExerciseOption(
@@ -111,6 +113,7 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
   }
 
   void _onDurationChanged() {
+    if (_durationError != null) setState(() => _durationError = null);
     _recalculateMetrics();
   }
 
@@ -155,21 +158,10 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
     final seconds = int.tryParse(_secondsController.text) ?? 0;
     final totalMinutes = minutes + (seconds / 60.0);
 
-    if (totalMinutes > 0) {
-      final calories = (totalMinutes * _getCaloriesPerMinute(_selectedType)).round();
-      final newCalText = calories > 0 ? '$calories' : '0';
-      if (_caloriesController.text != newCalText) {
-        _caloriesController.text = newCalText;
-      }
-
-      final stepsPerMin = _getStepsPerMinute(_selectedType);
-      final newStepsText = stepsPerMin > 0
-          ? '${(totalMinutes * stepsPerMin).round()}'
-          : '0';
-      if (_stepsController.text != newStepsText) {
-        _stepsController.text = newStepsText;
-      }
-    }
+    _caloriesController.text =
+        '${(totalMinutes * _getCaloriesPerMinute(_selectedType)).round()}';
+    _stepsController.text =
+        '${(totalMinutes * _getStepsPerMinute(_selectedType)).round()}';
   }
 
   @override
@@ -192,11 +184,21 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
   }
 
   void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+    final totalSeconds = (int.tryParse(_minutesController.text) ?? 0) * 60 +
+        (int.tryParse(_secondsController.text) ?? 0);
+    if (totalSeconds == 0) {
+      setState(() => _durationError = 'Please enter how long you trained');
+      return;
+    }
+    if (totalSeconds > 24 * 60 * 60) {
+      setState(() => _durationError = 'A workout cannot be longer than 24 hours');
+      return;
+    }
 
-    final minutes = int.tryParse(_minutesController.text) ?? 30;
-    final calories = int.tryParse(_caloriesController.text) ?? 250;
-    final steps = int.tryParse(_stepsController.text);
+    // Workouts are stored in whole minutes; a very short one counts as 1.
+    final minutes = math.max(1, (totalSeconds / 60).round());
+    final calories = int.tryParse(_caloriesController.text) ?? 0;
+    final steps = int.tryParse(_stepsController.text) ?? 0;
     final notes = _notesController.text.trim();
 
     final selectedExercise = _exercises.firstWhere(
@@ -212,14 +214,16 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
       type: _selectedType,
       durationMinutes: minutes,
       caloriesBurned: calories,
-      steps: steps,
+      steps: steps > 0 ? steps : null,
       notes: notes.isNotEmpty ? notes : null,
       timestamp: DateTime.now(),
       timeLabel: '$minutes min · Just now',
     );
 
+    // Not Get.back(): while a snackbar is open it would close only that, and a
+    // second tap on the button would log the workout twice.
+    Navigator.of(context).pop();
     widget.onAdd(activity);
-    Get.back();
 
     Get.snackbar(
       'Workout Logged! 🎉',
@@ -255,8 +259,9 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
           ),
           border: isDark ? Border.all(color: const Color(0xFF1B4E47), width: 1) : null,
         ),
-        child: Form(
-          key: _formKey,
+        child: Padding(
+          // Keep the fields above the keyboard.
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
           child: Column(
             children: [
               // Top Drag Handle & Close Header
@@ -276,7 +281,7 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
                     Row(
                       children: [
                         InkWell(
-                          onTap: () => Get.back(),
+                          onTap: () => Navigator.of(context).pop(),
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
                             padding: const EdgeInsets.all(8),
@@ -503,6 +508,7 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
                             controller: _minutesController,
                             suffix: 'min',
                             hint: '45',
+                            maxDigits: 4,
                             keyboardType: TextInputType.number,
                             isDark: isDark,
                           ),
@@ -514,12 +520,26 @@ class _AddActivityBottomSheetState extends State<AddActivityBottomSheet> {
                             controller: _secondsController,
                             suffix: 'sec',
                             hint: '0',
+                            maxDigits: 2,
                             keyboardType: TextInputType.number,
                             isDark: isDark,
                           ),
                         ),
                       ],
                     ),
+
+                    if (_durationError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6, left: 4),
+                        child: Text(
+                          _durationError!,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFFEF4444),
+                          ),
+                        ),
+                      ),
 
                     const SizedBox(height: 16),
 
@@ -655,6 +675,7 @@ class _InputFieldWithSuffix extends StatelessWidget {
   final String suffix;
   final String hint;
   final TextInputType keyboardType;
+  final int maxDigits;
   final bool isDark;
 
   const _InputFieldWithSuffix({
@@ -662,6 +683,7 @@ class _InputFieldWithSuffix extends StatelessWidget {
     required this.suffix,
     required this.hint,
     required this.keyboardType,
+    required this.maxDigits,
     this.isDark = false,
   });
 
@@ -683,6 +705,10 @@ class _InputFieldWithSuffix extends StatelessWidget {
             child: TextFormField(
               controller: controller,
               keyboardType: keyboardType,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(maxDigits),
+              ],
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -761,6 +787,10 @@ class _InputFieldWithPrefixSuffix extends StatelessWidget {
             child: TextFormField(
               controller: controller,
               keyboardType: keyboardType,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(5),
+              ],
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
